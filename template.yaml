@@ -1,0 +1,72 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  learn-aws
+
+  Sample SAM Template for learn-aws with Node.js Lambda functions
+
+Globals:
+  Function:
+    Timeout: 5
+    MemorySize: 128
+    Runtime: nodejs26.x
+    Architectures:
+      - x86_64
+
+Resources:
+  CreateUserFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Sourcemap: true
+        EntryPoints:
+          - index.ts
+    Properties:
+      CodeUri: handlers/user/
+      Handler: index.handler
+      Policies:
+        - DynamoDBWritePolicy:
+            TableName:
+              Ref: MyTable
+      Events:
+        CreateUserApi:
+          Type: Api
+          Properties:
+            Path: /users
+            Method: post
+
+  CreateProductFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: handlers/product/
+      Handler: app.handler
+      Runtime: python3.15
+      Policies:
+        - DynamoDBWritePolicy:
+            TableName:
+              Ref: MyTable
+      Events:
+        CreateProductApi:
+          Type: Api
+          Properties:
+            Path: /products
+            Method: post
+
+  MyTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: "DynamoTable"
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+        - AttributeName: type
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+        - AttributeName: type
+          KeyType: RANGE
+      BillingMode: PAY_PER_REQUEST

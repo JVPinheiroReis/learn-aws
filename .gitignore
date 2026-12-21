@@ -1,0 +1,4 @@
+node_modules
+.aws-sam
+.venv
+__pycache__

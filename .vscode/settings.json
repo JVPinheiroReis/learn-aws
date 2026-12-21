@@ -1,0 +1,12 @@
+{
+	"python.defaultInterpreterPath": "${workspaceFolder}/handlers/product/.venv/bin/python",
+	"python-envs.workspaceSearchPaths": [
+		".venv",
+		"handlers/*/.venv"
+	],
+	"ty.configuration": {
+		"environment": {
+			"python": "handlers/product/.venv"
+		}
+	}
+}
