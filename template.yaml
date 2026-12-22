@@ -17,6 +17,7 @@ Globals:
       Variables:
         TABLE_NAME:
           Ref: MyTable
+        TYPE_INDEX_NAME: TypeIndex
 
 Resources:
   CreateUserFunction:
@@ -24,9 +25,14 @@ Resources:
     Properties:
       Handler: user.create_user
       Policies:
-        - DynamoDBWritePolicy:
-            TableName:
-              Ref: MyTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:PutItem
+              Resource:
+                Fn::GetAtt:
+                  - MyTable
+                  - Arn
       Events:
         CreateUserApi:
           Type: Api
@@ -39,9 +45,12 @@ Resources:
     Properties:
       Handler: user.list_users
       Policies:
-        - DynamoDBReadPolicy:
-            TableName:
-              Ref: MyTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:Query
+              Resource:
+                Fn::Sub: "${MyTable.Arn}/index/TypeIndex"
       Events:
         ListUsersApi:
           Type: Api
@@ -54,15 +63,40 @@ Resources:
     Properties:
       Handler: user.get_user
       Policies:
-        - DynamoDBReadPolicy:
-            TableName:
-              Ref: MyTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+              Resource:
+                Fn::GetAtt:
+                  - MyTable
+                  - Arn
       Events:
         GetUserApi:
           Type: Api
           Properties:
             Path: /users/{id}
             Method: get
+
+  UpdateUserFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: user.update_user
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:UpdateItem
+              Resource:
+                Fn::GetAtt:
+                  - MyTable
+                  - Arn
+      Events:
+        UpdateUserApi:
+          Type: Api
+          Properties:
+            Path: /users/{id}
+            Method: patch
 
   DeleteUserFunction:
     Type: AWS::Serverless::Function
@@ -89,9 +123,14 @@ Resources:
     Properties:
       Handler: product.create_product
       Policies:
-        - DynamoDBWritePolicy:
-            TableName:
-              Ref: MyTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:PutItem
+              Resource:
+                Fn::GetAtt:
+                  - MyTable
+                  - Arn
       Events:
         CreateProductApi:
           Type: Api
@@ -104,9 +143,12 @@ Resources:
     Properties:
       Handler: product.list_products
       Policies:
-        - DynamoDBReadPolicy:
-            TableName:
-              Ref: MyTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:Query
+              Resource:
+                Fn::Sub: "${MyTable.Arn}/index/TypeIndex"
       Events:
         ListProductsApi:
           Type: Api
@@ -119,15 +161,40 @@ Resources:
     Properties:
       Handler: product.get_product
       Policies:
-        - DynamoDBReadPolicy:
-            TableName:
-              Ref: MyTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+              Resource:
+                Fn::GetAtt:
+                  - MyTable
+                  - Arn
       Events:
         GetProductApi:
           Type: Api
           Properties:
             Path: /products/{id}
             Method: get
+
+  UpdateProductFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: product.update_product
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:UpdateItem
+              Resource:
+                Fn::GetAtt:
+                  - MyTable
+                  - Arn
+      Events:
+        UpdateProductApi:
+          Type: Api
+          Properties:
+            Path: /products/{id}
+            Method: patch
 
   DeleteProductFunction:
     Type: AWS::Serverless::Function
@@ -152,7 +219,6 @@ Resources:
   MyTable:
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: "DynamoTable"
       AttributeDefinitions:
         - AttributeName: id
           AttributeType: S
@@ -163,4 +229,29 @@ Resources:
           KeyType: HASH
         - AttributeName: type
           KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: TypeIndex
+          KeySchema:
+            - AttributeName: type
+              KeyType: HASH
+            - AttributeName: id
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
       BillingMode: PAY_PER_REQUEST
+
+Outputs:
+  ApiUrl:
+    Description: API Gateway endpoint URL for the Prod stage
+    Value:
+      Fn::Sub: "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod"
+  TableName:
+    Description: DynamoDB table name
+    Value:
+      Ref: MyTable
+  TableArn:
+    Description: DynamoDB table ARN
+    Value:
+      Fn::GetAtt:
+        - MyTable
+        - Arn
