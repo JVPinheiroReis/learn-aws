@@ -3,11 +3,17 @@ Transform: AWS::Serverless-2016-10-31
 Description: >
   learn-aws
 
-  SAM Template for learn-aws with Python Lambda functions
+  SAM Template for learn-aws with Python Lambda functions and Neon Postgres
+
+Parameters:
+  DatabaseUrlParamName:
+    Type: String
+    Default: /learn-aws/database-url
+    Description: SSM Parameter Store SecureString name holding the pooled Neon DATABASE_URL
 
 Globals:
   Function:
-    Timeout: 5
+    Timeout: 10
     MemorySize: 128
     Runtime: python3.15
     CodeUri: handlers/
@@ -15,9 +21,8 @@ Globals:
       - x86_64
     Environment:
       Variables:
-        TABLE_NAME:
-          Ref: MyTable
-        TYPE_INDEX_NAME: TypeIndex
+        DATABASE_URL_PARAM:
+          Ref: DatabaseUrlParamName
 
 Resources:
   CreateUserFunction:
@@ -28,11 +33,9 @@ Resources:
         - Statement:
             - Effect: Allow
               Action:
-                - dynamodb:PutItem
+                - ssm:GetParameter
               Resource:
-                Fn::GetAtt:
-                  - MyTable
-                  - Arn
+                Fn::Sub: "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DatabaseUrlParamName}"
       Events:
         CreateUserApi:
           Type: Api
@@ -48,9 +51,9 @@ Resources:
         - Statement:
             - Effect: Allow
               Action:
-                - dynamodb:Query
+                - ssm:GetParameter
               Resource:
-                Fn::Sub: "${MyTable.Arn}/index/TypeIndex"
+                Fn::Sub: "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DatabaseUrlParamName}"
       Events:
         ListUsersApi:
           Type: Api
@@ -66,11 +69,9 @@ Resources:
         - Statement:
             - Effect: Allow
               Action:
-                - dynamodb:GetItem
+                - ssm:GetParameter
               Resource:
-                Fn::GetAtt:
-                  - MyTable
-                  - Arn
+                Fn::Sub: "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DatabaseUrlParamName}"
       Events:
         GetUserApi:
           Type: Api
@@ -86,11 +87,9 @@ Resources:
         - Statement:
             - Effect: Allow
               Action:
-                - dynamodb:UpdateItem
+                - ssm:GetParameter
               Resource:
-                Fn::GetAtt:
-                  - MyTable
-                  - Arn
+                Fn::Sub: "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DatabaseUrlParamName}"
       Events:
         UpdateUserApi:
           Type: Api
@@ -106,11 +105,9 @@ Resources:
         - Statement:
             - Effect: Allow
               Action:
-                - dynamodb:DeleteItem
+                - ssm:GetParameter
               Resource:
-                Fn::GetAtt:
-                  - MyTable
-                  - Arn
+                Fn::Sub: "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DatabaseUrlParamName}"
       Events:
         DeleteUserApi:
           Type: Api
@@ -126,11 +123,9 @@ Resources:
         - Statement:
             - Effect: Allow
               Action:
-                - dynamodb:PutItem
+                - ssm:GetParameter
               Resource:
-                Fn::GetAtt:
-                  - MyTable
-                  - Arn
+                Fn::Sub: "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DatabaseUrlParamName}"
       Events:
         CreateProductApi:
           Type: Api
@@ -146,9 +141,9 @@ Resources:
         - Statement:
             - Effect: Allow
               Action:
-                - dynamodb:Query
+                - ssm:GetParameter
               Resource:
-                Fn::Sub: "${MyTable.Arn}/index/TypeIndex"
+                Fn::Sub: "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DatabaseUrlParamName}"
       Events:
         ListProductsApi:
           Type: Api
@@ -164,11 +159,9 @@ Resources:
         - Statement:
             - Effect: Allow
               Action:
-                - dynamodb:GetItem
+                - ssm:GetParameter
               Resource:
-                Fn::GetAtt:
-                  - MyTable
-                  - Arn
+                Fn::Sub: "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DatabaseUrlParamName}"
       Events:
         GetProductApi:
           Type: Api
@@ -184,11 +177,9 @@ Resources:
         - Statement:
             - Effect: Allow
               Action:
-                - dynamodb:UpdateItem
+                - ssm:GetParameter
               Resource:
-                Fn::GetAtt:
-                  - MyTable
-                  - Arn
+                Fn::Sub: "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DatabaseUrlParamName}"
       Events:
         UpdateProductApi:
           Type: Api
@@ -204,11 +195,9 @@ Resources:
         - Statement:
             - Effect: Allow
               Action:
-                - dynamodb:DeleteItem
+                - ssm:GetParameter
               Resource:
-                Fn::GetAtt:
-                  - MyTable
-                  - Arn
+                Fn::Sub: "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DatabaseUrlParamName}"
       Events:
         DeleteProductApi:
           Type: Api
@@ -216,42 +205,12 @@ Resources:
             Path: /products/{id}
             Method: delete
 
-  MyTable:
-    Type: AWS::DynamoDB::Table
-    Properties:
-      AttributeDefinitions:
-        - AttributeName: id
-          AttributeType: S
-        - AttributeName: type
-          AttributeType: S
-      KeySchema:
-        - AttributeName: id
-          KeyType: HASH
-        - AttributeName: type
-          KeyType: RANGE
-      GlobalSecondaryIndexes:
-        - IndexName: TypeIndex
-          KeySchema:
-            - AttributeName: type
-              KeyType: HASH
-            - AttributeName: id
-              KeyType: RANGE
-          Projection:
-            ProjectionType: ALL
-      BillingMode: PAY_PER_REQUEST
-
 Outputs:
   ApiUrl:
     Description: API Gateway endpoint URL for the Prod stage
     Value:
       Fn::Sub: "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod"
-  TableName:
-    Description: DynamoDB table name
+  DatabaseUrlParam:
+    Description: SSM Parameter Store name containing the Neon DATABASE_URL
     Value:
-      Ref: MyTable
-  TableArn:
-    Description: DynamoDB table ARN
-    Value:
-      Fn::GetAtt:
-        - MyTable
-        - Arn
+      Ref: DatabaseUrlParamName

@@ -1,6 +1,4 @@
 import math
-import uuid
-from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -8,13 +6,21 @@ from common import (
     delete_item_by_id,
     error_response,
     get_item_by_id,
+    insert_item,
     list_items,
     parse_json_body,
-    put_item,
     update_item_by_id,
 )
 
-ENTITY_TYPE = "PRODUCT"
+TABLE_NAME = "products"
+PRODUCT_COLUMNS = (
+    "id",
+    "name",
+    "price",
+    "description",
+    "created_at",
+    "updated_at",
+)
 
 
 def validate_product(
@@ -70,31 +76,26 @@ def create_product(event: dict[str, Any], context: Any) -> dict[str, Any]:
     if data is None:
         return error_response(400, *errors)
 
-    product = {
-        "id": str(uuid.uuid4()),
-        **data,
-        "created_at": datetime.now(UTC).isoformat(),
-        "type": ENTITY_TYPE,
-    }
-    return put_item(product, "product")
+    return insert_item(TABLE_NAME, PRODUCT_COLUMNS, data, "product")
 
 
 def list_products(event: dict[str, Any], context: Any) -> dict[str, Any]:
-    return list_items(event, ENTITY_TYPE, "product")
+    return list_items(event, TABLE_NAME, PRODUCT_COLUMNS, "product")
 
 
 def get_product(event: dict[str, Any], context: Any) -> dict[str, Any]:
-    return get_item_by_id(event, ENTITY_TYPE, "product")
+    return get_item_by_id(event, TABLE_NAME, PRODUCT_COLUMNS, "product")
 
 
 def update_product(event: dict[str, Any], context: Any) -> dict[str, Any]:
     return update_item_by_id(
         event,
-        ENTITY_TYPE,
+        TABLE_NAME,
+        PRODUCT_COLUMNS,
         "product",
         lambda payload: validate_product(payload, partial=True),
     )
 
 
 def delete_product(event: dict[str, Any], context: Any) -> dict[str, Any]:
-    return delete_item_by_id(event, ENTITY_TYPE, "product")
+    return delete_item_by_id(event, TABLE_NAME, PRODUCT_COLUMNS, "product")

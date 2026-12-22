@@ -1,52 +1,89 @@
 import json
+import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any
+from types import TracebackType
+from typing import Any, Self
 
 import common
 import product
 import pytest
 
 
-class FakeTable:
-    def __init__(self) -> None:
-        self.items: dict[tuple[str, str], dict[str, Any]] = {}
+class FakeCursor:
+    def __init__(self, store: dict[uuid.UUID, dict[str, Any]]) -> None:
+        self._store = store
+        self._result: Any = None
 
-    def put_item(self, Item: dict[str, Any]) -> dict[str, Any]:
-        self.items[(Item["id"], Item["type"])] = Item
-        return {}
+    def __enter__(self) -> Self:
+        return self
 
-    def query(self, **kwargs: Any) -> dict[str, Any]:
-        return {"Items": list(self.items.values())}
-
-    def get_item(self, Key: dict[str, str]) -> dict[str, Any]:
-        item = self.items.get((Key["id"], Key["type"]))
-        return {"Item": item} if item else {}
-
-    def update_item(
+    def __exit__(
         self,
-        Key: dict[str, str],
-        ExpressionAttributeNames: dict[str, str],
-        ExpressionAttributeValues: dict[str, Any],
-        **kwargs: Any,
-    ) -> dict[str, Any]:
-        from botocore.exceptions import ClientError
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> bool:
+        return False
 
-        key = (Key["id"], Key["type"])
-        if key not in self.items:
-            raise ClientError(
-                {"Error": {"Code": "ConditionalCheckFailedException", "Message": ""}},
-                "UpdateItem",
-            )
-        item = dict(self.items[key])
-        for index in range(len(ExpressionAttributeValues)):
-            field = ExpressionAttributeNames[f"#f{index}"]
-            item[field] = ExpressionAttributeValues[f":v{index}"]
-        self.items[key] = item
-        return {"Attributes": item}
+    def execute(self, query: Any, params: tuple[Any, ...] = ()) -> None:
+        text = query.as_string()
+        if text.startswith("INSERT INTO"):
+            item_id = uuid.uuid4()
+            row = {
+                "id": item_id,
+                "name": params[0],
+                "price": params[1],
+                "description": None,
+                "created_at": datetime(2026, 12, 22, 20, 0, tzinfo=UTC),
+                "updated_at": None,
+            }
+            self._store[item_id] = row
+            self._result = row
+        elif text.startswith("SELECT") and "WHERE id = " in text:
+            self._result = self._store.get(params[0])
+        elif text.startswith("SELECT"):
+            self._result = list(self._store.values())[: params[-1]]
+        elif text.startswith("UPDATE"):
+            item_id = params[-1]
+            row = self._store.get(item_id)
+            if row is not None:
+                updated = {
+                    **row,
+                    "price": params[0],
+                    "updated_at": datetime(2026, 12, 22, 20, 5, tzinfo=UTC),
+                }
+                self._store[item_id] = updated
+                self._result = updated
+            else:
+                self._result = None
+        elif text.startswith("DELETE"):
+            self._result = self._store.pop(params[0], None)
 
-    def delete_item(self, Key: dict[str, str], **kwargs: Any) -> dict[str, Any]:
-        deleted = self.items.pop((Key["id"], Key["type"]), None)
-        return {"Attributes": deleted} if deleted else {}
+    def fetchone(self) -> Any:
+        return self._result
+
+    def fetchall(self) -> list[Any]:
+        return self._result if isinstance(self._result, list) else []
+
+
+class FakeConnection:
+    def __init__(self, store: dict[uuid.UUID, dict[str, Any]]) -> None:
+        self._store = store
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> bool:
+        return False
+
+    def cursor(self) -> FakeCursor:
+        return FakeCursor(self._store)
 
 
 def parse_body(response: dict[str, Any]) -> dict[str, Any]:
@@ -87,8 +124,8 @@ def test_validate_product_partial() -> None:
 
 
 def test_product_crud_lifecycle(monkeypatch: pytest.MonkeyPatch) -> None:
-    fake = FakeTable()
-    monkeypatch.setattr(common, "get_table", lambda: fake)
+    store: dict[uuid.UUID, dict[str, Any]] = {}
+    monkeypatch.setattr(common, "get_connection", lambda: FakeConnection(store))
 
     created = product.create_product(
         {"body": json.dumps({"name": "Mouse", "price": 25.5})},
@@ -117,7 +154,7 @@ def test_product_crud_lifecycle(monkeypatch: pytest.MonkeyPatch) -> None:
     assert updated["statusCode"] == 200
     updated_body = parse_body(updated)
     assert updated_body["price"] == 30
-    assert "updated_at" in updated_body
+    assert updated_body["updated_at"] is not None
 
     deleted = product.delete_product({"pathParameters": {"id": product_id}}, None)
     assert deleted["statusCode"] == 200

@@ -1,20 +1,27 @@
 import re
-import uuid
-from datetime import UTC, datetime
 from typing import Any
 
 from common import (
     delete_item_by_id,
     error_response,
     get_item_by_id,
+    insert_item,
     list_items,
     parse_json_body,
-    put_item,
     update_item_by_id,
 )
 
 EMAIL_REGEX = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
-ENTITY_TYPE = "USER"
+TABLE_NAME = "users"
+USER_COLUMNS = (
+    "id",
+    "name",
+    "email",
+    "age",
+    "location",
+    "created_at",
+    "updated_at",
+)
 
 
 def validate_user(
@@ -73,31 +80,33 @@ def create_user(event: dict[str, Any], context: Any) -> dict[str, Any]:
     if data is None:
         return error_response(400, *errors)
 
-    user = {
-        "id": str(uuid.uuid4()),
-        **data,
-        "created_at": datetime.now(UTC).isoformat(),
-        "type": ENTITY_TYPE,
-    }
-    return put_item(user, "user")
+    return insert_item(
+        TABLE_NAME,
+        USER_COLUMNS,
+        data,
+        "user",
+        unique_error="Email already exists",
+    )
 
 
 def list_users(event: dict[str, Any], context: Any) -> dict[str, Any]:
-    return list_items(event, ENTITY_TYPE, "user")
+    return list_items(event, TABLE_NAME, USER_COLUMNS, "user")
 
 
 def get_user(event: dict[str, Any], context: Any) -> dict[str, Any]:
-    return get_item_by_id(event, ENTITY_TYPE, "user")
+    return get_item_by_id(event, TABLE_NAME, USER_COLUMNS, "user")
 
 
 def update_user(event: dict[str, Any], context: Any) -> dict[str, Any]:
     return update_item_by_id(
         event,
-        ENTITY_TYPE,
+        TABLE_NAME,
+        USER_COLUMNS,
         "user",
         lambda payload: validate_user(payload, partial=True),
+        unique_error="Email already exists",
     )
 
 
 def delete_user(event: dict[str, Any], context: Any) -> dict[str, Any]:
-    return delete_item_by_id(event, ENTITY_TYPE, "user")
+    return delete_item_by_id(event, TABLE_NAME, USER_COLUMNS, "user")
