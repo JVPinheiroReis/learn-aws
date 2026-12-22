@@ -1,23 +1,19 @@
-import json
 import math
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-import boto3
-from botocore.exceptions import BotoCoreError, ClientError
+from common import (
+    delete_item_by_id,
+    get_item_by_id,
+    json_response,
+    list_items,
+    parse_json_body,
+    put_item,
+)
 
-dynamodb = boto3.resource("dynamodb")
-table = dynamodb.Table("DynamoTable")
-
-
-def json_response(status_code: int, body: Any) -> dict[str, Any]:
-    return {
-        "statusCode": status_code,
-        "headers": {"Content-Type": "application/json"},
-        "body": json.dumps(body),
-    }
+ENTITY_TYPE = "PRODUCT"
 
 
 def validate_product(
@@ -56,18 +52,10 @@ def validate_product(
     return data, []
 
 
-def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
-    raw_body = event.get("body")
-    if not raw_body:
-        return json_response(400, {"error": "Request body is required"})
-
-    try:
-        parsed = json.loads(raw_body)
-    except (TypeError, json.JSONDecodeError):
-        return json_response(400, {"error": "Invalid JSON body"})
-
-    if not isinstance(parsed, dict):
-        return json_response(400, {"error": "Request body must be a JSON object"})
+def create_product(event: dict[str, Any], context: Any) -> dict[str, Any]:
+    parsed, error = parse_json_body(event)
+    if parsed is None:
+        return json_response(400, {"error": error})
 
     data, errors = validate_product(parsed)
     if data is None:
@@ -77,14 +65,18 @@ def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         "id": str(uuid.uuid4()),
         **data,
         "created_at": datetime.now(UTC).isoformat(),
-        "type": "PRODUCT",
+        "type": ENTITY_TYPE,
     }
+    return put_item(product, "product")
 
-    try:
-        table.put_item(Item=product)
-    except (ClientError, BotoCoreError) as exc:
-        print(f"Failed to save product: {exc}")
-        return json_response(500, {"error": "Failed to save product"})
 
-    response_body = {**product, "price": float(product["price"])}
-    return json_response(201, response_body)
+def list_products(event: dict[str, Any], context: Any) -> dict[str, Any]:
+    return list_items(ENTITY_TYPE, "product")
+
+
+def get_product(event: dict[str, Any], context: Any) -> dict[str, Any]:
+    return get_item_by_id(event, ENTITY_TYPE, "product")
+
+
+def delete_product(event: dict[str, Any], context: Any) -> dict[str, Any]:
+    return delete_item_by_id(event, ENTITY_TYPE, "product")

@@ -3,30 +3,26 @@ Transform: AWS::Serverless-2016-10-31
 Description: >
   learn-aws
 
-  Sample SAM Template for learn-aws with Node.js Lambda functions
+  SAM Template for learn-aws with Python Lambda functions
 
 Globals:
   Function:
     Timeout: 5
     MemorySize: 128
-    Runtime: nodejs26.x
+    Runtime: python3.15
+    CodeUri: handlers/
     Architectures:
       - x86_64
+    Environment:
+      Variables:
+        TABLE_NAME:
+          Ref: MyTable
 
 Resources:
   CreateUserFunction:
     Type: AWS::Serverless::Function
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Sourcemap: true
-        EntryPoints:
-          - index.ts
     Properties:
-      CodeUri: handlers/user/
-      Handler: index.handler
+      Handler: user.create_user
       Policies:
         - DynamoDBWritePolicy:
             TableName:
@@ -38,12 +34,60 @@ Resources:
             Path: /users
             Method: post
 
+  ListUsersFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: user.list_users
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName:
+              Ref: MyTable
+      Events:
+        ListUsersApi:
+          Type: Api
+          Properties:
+            Path: /users
+            Method: get
+
+  GetUserFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: user.get_user
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName:
+              Ref: MyTable
+      Events:
+        GetUserApi:
+          Type: Api
+          Properties:
+            Path: /users/{id}
+            Method: get
+
+  DeleteUserFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: user.delete_user
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:DeleteItem
+              Resource:
+                Fn::GetAtt:
+                  - MyTable
+                  - Arn
+      Events:
+        DeleteUserApi:
+          Type: Api
+          Properties:
+            Path: /users/{id}
+            Method: delete
+
   CreateProductFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: handlers/product/
-      Handler: app.handler
-      Runtime: python3.15
+      Handler: product.create_product
       Policies:
         - DynamoDBWritePolicy:
             TableName:
@@ -54,6 +98,56 @@ Resources:
           Properties:
             Path: /products
             Method: post
+
+  ListProductsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: product.list_products
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName:
+              Ref: MyTable
+      Events:
+        ListProductsApi:
+          Type: Api
+          Properties:
+            Path: /products
+            Method: get
+
+  GetProductFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: product.get_product
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName:
+              Ref: MyTable
+      Events:
+        GetProductApi:
+          Type: Api
+          Properties:
+            Path: /products/{id}
+            Method: get
+
+  DeleteProductFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: product.delete_product
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:DeleteItem
+              Resource:
+                Fn::GetAtt:
+                  - MyTable
+                  - Arn
+      Events:
+        DeleteProductApi:
+          Type: Api
+          Properties:
+            Path: /products/{id}
+            Method: delete
 
   MyTable:
     Type: AWS::DynamoDB::Table
