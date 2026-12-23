@@ -6,6 +6,13 @@ Description: >
   SAM Template for learn-aws FastAPI application on Lambda and Neon Postgres
 
 Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - prod
+    Description: Deployment environment name
   DatabaseUrlParamName:
     Type: String
     Default: /learn-aws/dev/database-url
@@ -25,6 +32,7 @@ Globals:
       - x86_64
     Environment:
       Variables:
+        ENVIRONMENT: !Ref Environment
         DATABASE_URL_PARAM:
           Ref: DatabaseUrlParamName
 
@@ -33,6 +41,10 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       Handler: main.handler
+      LoggingConfig:
+        LogFormat: JSON
+        ApplicationLogLevel: INFO
+        SystemLogLevel: INFO
       Policies:
         - SSMParameterWithSlashPrefixReadPolicy:
             ParameterName: !Ref DatabaseUrlParamName

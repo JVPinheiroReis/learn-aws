@@ -1,3 +1,4 @@
+import json
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -181,12 +182,52 @@ def test_database_error_returns_500(monkeypatch: pytest.MonkeyPatch) -> None:
     assert response.json() == {"errors": ["Failed to list users"]}
 
 
+def test_health_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ENVIRONMENT", raising=False)
+    default_response = client.get("/health")
+    assert default_response.status_code == 200
+    assert default_response.json() == {"status": "ok", "environment": "local"}
+
+    monkeypatch.setenv("ENVIRONMENT", "dev")
+    env_response = client.get("/health")
+    assert env_response.status_code == 200
+    assert env_response.json() == {"status": "ok", "environment": "dev"}
+
+
+def test_mangum_handles_http_api_v2_event(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ENVIRONMENT", "dev")
+    event = {
+        "version": "2.0",
+        "routeKey": "GET /health",
+        "rawPath": "/health",
+        "rawQueryString": "",
+        "headers": {"accept": "application/json"},
+        "requestContext": {
+            "http": {
+                "method": "GET",
+                "path": "/health",
+                "protocol": "HTTP/1.1",
+                "sourceIp": "127.0.0.1",
+                "userAgent": "pytest",
+            }
+        },
+        "isBase64Encoded": False,
+    }
+    context: Any = {}
+    response = main.handler(event, context)
+    assert response["statusCode"] == 200
+    assert json.loads(response["body"]) == {"status": "ok", "environment": "dev"}
+
+
 def test_openapi_schema_and_mangum_handler() -> None:
     response = client.get("/openapi.json")
     assert response.status_code == 200
-    paths = response.json()["paths"]
+    schema = response.json()
+    paths = schema["paths"]
+    assert "/health" in paths
     assert "/users" in paths
     assert "/users/{user_id}" in paths
     assert "/products" in paths
     assert "/products/{product_id}" in paths
+    assert "ErrorResponse" in schema["components"]["schemas"]
     assert isinstance(main.handler, Mangum)

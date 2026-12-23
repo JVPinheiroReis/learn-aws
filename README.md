@@ -68,6 +68,7 @@ sam deploy --config-env prod
 
 ## Endpoints
 
+- `GET /health` — health check with active `environment`
 - `POST /users` — `name`, `email`; optional `age`, `location` (`409` on duplicate email)
 - `GET /users` — keyset pagination via `limit` (1–100) and `next_token`
 - `GET /users/{user_id}` — fetch by UUID

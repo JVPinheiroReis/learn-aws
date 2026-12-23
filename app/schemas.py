@@ -143,3 +143,8 @@ class DeletedResponse[T](BaseModel):
 
 class ErrorResponse(BaseModel):
     errors: list[str]
+
+
+class HealthResponse(BaseModel):
+    status: str
+    environment: str

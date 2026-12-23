@@ -5,6 +5,7 @@ import db
 from fastapi import APIRouter, Query, status
 from schemas import (
     DeletedResponse,
+    ErrorResponse,
     PaginatedResponse,
     UserCreate,
     UserResponse,
@@ -25,7 +26,15 @@ USER_COLUMNS = (
 )
 
 
-@router.post("", status_code=status.HTTP_201_CREATED, response_model=UserResponse)
+@router.post(
+    "",
+    status_code=status.HTTP_201_CREATED,
+    response_model=UserResponse,
+    responses={
+        409: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
+)
 def create_user(payload: UserCreate) -> dict[str, Any]:
     return db.insert_item(
         TABLE_NAME,
@@ -40,6 +49,10 @@ def create_user(payload: UserCreate) -> dict[str, Any]:
     "",
     response_model=PaginatedResponse[UserResponse],
     response_model_exclude_unset=True,
+    responses={
+        400: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
 )
 def list_users(
     limit: int = Query(default=db.DEFAULT_PAGE_SIZE, ge=1, le=db.MAX_PAGE_SIZE),
@@ -65,12 +78,27 @@ def list_users(
     )
 
 
-@router.get("/{user_id}", response_model=UserResponse)
+@router.get(
+    "/{user_id}",
+    response_model=UserResponse,
+    responses={
+        404: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
+)
 def get_user(user_id: uuid.UUID) -> dict[str, Any]:
     return db.get_item_by_id(TABLE_NAME, USER_COLUMNS, "user", user_id)
 
 
-@router.patch("/{user_id}", response_model=UserResponse)
+@router.patch(
+    "/{user_id}",
+    response_model=UserResponse,
+    responses={
+        404: {"model": ErrorResponse},
+        409: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
+)
 def update_user(user_id: uuid.UUID, payload: UserUpdate) -> dict[str, Any]:
     return db.update_item_by_id(
         TABLE_NAME,
@@ -82,6 +110,13 @@ def update_user(user_id: uuid.UUID, payload: UserUpdate) -> dict[str, Any]:
     )
 
 
-@router.delete("/{user_id}", response_model=DeletedResponse[UserResponse])
+@router.delete(
+    "/{user_id}",
+    response_model=DeletedResponse[UserResponse],
+    responses={
+        404: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
+)
 def delete_user(user_id: uuid.UUID) -> dict[str, Any]:
     return db.delete_item_by_id(TABLE_NAME, USER_COLUMNS, "user", user_id)

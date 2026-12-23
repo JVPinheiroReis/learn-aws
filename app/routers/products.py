@@ -5,6 +5,7 @@ import db
 from fastapi import APIRouter, Query, status
 from schemas import (
     DeletedResponse,
+    ErrorResponse,
     PaginatedResponse,
     ProductCreate,
     ProductResponse,
@@ -24,7 +25,14 @@ PRODUCT_COLUMNS = (
 )
 
 
-@router.post("", status_code=status.HTTP_201_CREATED, response_model=ProductResponse)
+@router.post(
+    "",
+    status_code=status.HTTP_201_CREATED,
+    response_model=ProductResponse,
+    responses={
+        422: {"model": ErrorResponse},
+    },
+)
 def create_product(payload: ProductCreate) -> dict[str, Any]:
     return db.insert_item(
         TABLE_NAME,
@@ -38,6 +46,10 @@ def create_product(payload: ProductCreate) -> dict[str, Any]:
     "",
     response_model=PaginatedResponse[ProductResponse],
     response_model_exclude_unset=True,
+    responses={
+        400: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
 )
 def list_products(
     limit: int = Query(default=db.DEFAULT_PAGE_SIZE, ge=1, le=db.MAX_PAGE_SIZE),
@@ -63,12 +75,26 @@ def list_products(
     )
 
 
-@router.get("/{product_id}", response_model=ProductResponse)
+@router.get(
+    "/{product_id}",
+    response_model=ProductResponse,
+    responses={
+        404: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
+)
 def get_product(product_id: uuid.UUID) -> dict[str, Any]:
     return db.get_item_by_id(TABLE_NAME, PRODUCT_COLUMNS, "product", product_id)
 
 
-@router.patch("/{product_id}", response_model=ProductResponse)
+@router.patch(
+    "/{product_id}",
+    response_model=ProductResponse,
+    responses={
+        404: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
+)
 def update_product(product_id: uuid.UUID, payload: ProductUpdate) -> dict[str, Any]:
     return db.update_item_by_id(
         TABLE_NAME,
@@ -79,6 +105,13 @@ def update_product(product_id: uuid.UUID, payload: ProductUpdate) -> dict[str, A
     )
 
 
-@router.delete("/{product_id}", response_model=DeletedResponse[ProductResponse])
+@router.delete(
+    "/{product_id}",
+    response_model=DeletedResponse[ProductResponse],
+    responses={
+        404: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
+)
 def delete_product(product_id: uuid.UUID) -> dict[str, Any]:
     return db.delete_item_by_id(TABLE_NAME, PRODUCT_COLUMNS, "product", product_id)

@@ -1,9 +1,12 @@
+import os
+
 from errors import ApiError
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from mangum import Mangum
 from routers import products, users
+from schemas import HealthResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 app = FastAPI(title="learn-aws")
@@ -43,6 +46,14 @@ async def handle_http_exception(
     return JSONResponse(
         status_code=exc.status_code,
         content={"errors": [str(exc.detail)]},
+    )
+
+
+@app.get("/health", tags=["health"], response_model=HealthResponse)
+def health() -> HealthResponse:
+    return HealthResponse(
+        status="ok",
+        environment=os.environ.get("ENVIRONMENT", "local"),
     )
 
 

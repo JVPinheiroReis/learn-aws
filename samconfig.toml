@@ -12,7 +12,7 @@ confirm_changeset = true
 capabilities = "CAPABILITY_IAM"
 disable_rollback = false
 image_repositories = []
-parameter_overrides = "DatabaseUrlParamName=\"/learn-aws/dev/database-url\" LogRetentionDays=\"7\""
+parameter_overrides = "Environment=\"dev\" DatabaseUrlParamName=\"/learn-aws/dev/database-url\" LogRetentionDays=\"7\""
 tags = "Environment=\"dev\""
 
 [dev.global.parameters]
@@ -27,7 +27,7 @@ confirm_changeset = true
 capabilities = "CAPABILITY_IAM"
 disable_rollback = false
 image_repositories = []
-parameter_overrides = "DatabaseUrlParamName=\"/learn-aws/dev/database-url\" LogRetentionDays=\"7\""
+parameter_overrides = "Environment=\"dev\" DatabaseUrlParamName=\"/learn-aws/dev/database-url\" LogRetentionDays=\"7\""
 tags = "Environment=\"dev\""
 
 [prod.global.parameters]
@@ -42,5 +42,5 @@ confirm_changeset = true
 capabilities = "CAPABILITY_IAM"
 disable_rollback = false
 image_repositories = []
-parameter_overrides = "DatabaseUrlParamName=\"/learn-aws/prod/database-url\" LogRetentionDays=\"30\""
+parameter_overrides = "Environment=\"prod\" DatabaseUrlParamName=\"/learn-aws/prod/database-url\" LogRetentionDays=\"30\""
 tags = "Environment=\"prod\""
