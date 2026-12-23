@@ -31,6 +31,14 @@ uv export --no-hashes --no-dev -o app/requirements.txt
 neon psql dev
 ```
 
+- Non-interactive commands need `--` before `psql` flags:
+
+```sh
+neon psql dev -- -f sql/001_schema.sql
+neon psql dev -- -f sql/002_seed.sql
+neon psql dev -- -c "TRUNCATE TABLE users, products;"
+```
+
 - On AWS, Lambdas pull the pooled `DATABASE_URL` from SSM Parameter Store (`SecureString`, tier `Standard`, free):
   - `/learn-aws/dev/database-url` (Neon `dev`)
   - `/learn-aws/prod/database-url` (Neon `prod`)
