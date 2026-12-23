@@ -3,12 +3,12 @@ Transform: AWS::Serverless-2016-10-31
 Description: >
   learn-aws
 
-  SAM Template for learn-aws with Python Lambda functions and Neon Postgres
+  SAM Template for learn-aws FastAPI application on Lambda and Neon Postgres
 
 Parameters:
   DatabaseUrlParamName:
     Type: String
-    Default: /learn-aws/database-url
+    Default: /learn-aws/dev/database-url
     Description: SSM Parameter Store SecureString name holding the pooled Neon DATABASE_URL
   LogRetentionDays:
     Type: Number
@@ -18,9 +18,9 @@ Parameters:
 Globals:
   Function:
     Timeout: 10
-    MemorySize: 128
+    MemorySize: 256
     Runtime: python3.15
-    CodeUri: handlers/
+    CodeUri: app/
     Architectures:
       - x86_64
     Environment:
@@ -29,211 +29,36 @@ Globals:
           Ref: DatabaseUrlParamName
 
 Resources:
-  CreateUserFunction:
+  ApiFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: user.create_user
+      Handler: main.handler
       Policies:
         - SSMParameterWithSlashPrefixReadPolicy:
             ParameterName: !Ref DatabaseUrlParamName
       Events:
-        CreateUserApi:
-          Type: Api
+        ApiRoot:
+          Type: HttpApi
           Properties:
-            Path: /users
-            Method: post
+            Path: /
+            Method: ANY
+        ApiProxy:
+          Type: HttpApi
+          Properties:
+            Path: /{proxy+}
+            Method: ANY
 
-  CreateUserLogGroup:
+  ApiFunctionLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: !Sub "/aws/lambda/${CreateUserFunction}"
-      RetentionInDays: !Ref LogRetentionDays
-
-  ListUsersFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: user.list_users
-      Policies:
-        - SSMParameterWithSlashPrefixReadPolicy:
-            ParameterName: !Ref DatabaseUrlParamName
-      Events:
-        ListUsersApi:
-          Type: Api
-          Properties:
-            Path: /users
-            Method: get
-
-  ListUsersLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub "/aws/lambda/${ListUsersFunction}"
-      RetentionInDays: !Ref LogRetentionDays
-
-  GetUserFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: user.get_user
-      Policies:
-        - SSMParameterWithSlashPrefixReadPolicy:
-            ParameterName: !Ref DatabaseUrlParamName
-      Events:
-        GetUserApi:
-          Type: Api
-          Properties:
-            Path: /users/{id}
-            Method: get
-
-  GetUserLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub "/aws/lambda/${GetUserFunction}"
-      RetentionInDays: !Ref LogRetentionDays
-
-  UpdateUserFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: user.update_user
-      Policies:
-        - SSMParameterWithSlashPrefixReadPolicy:
-            ParameterName: !Ref DatabaseUrlParamName
-      Events:
-        UpdateUserApi:
-          Type: Api
-          Properties:
-            Path: /users/{id}
-            Method: patch
-
-  UpdateUserLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub "/aws/lambda/${UpdateUserFunction}"
-      RetentionInDays: !Ref LogRetentionDays
-
-  DeleteUserFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: user.delete_user
-      Policies:
-        - SSMParameterWithSlashPrefixReadPolicy:
-            ParameterName: !Ref DatabaseUrlParamName
-      Events:
-        DeleteUserApi:
-          Type: Api
-          Properties:
-            Path: /users/{id}
-            Method: delete
-
-  DeleteUserLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub "/aws/lambda/${DeleteUserFunction}"
-      RetentionInDays: !Ref LogRetentionDays
-
-  CreateProductFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: product.create_product
-      Policies:
-        - SSMParameterWithSlashPrefixReadPolicy:
-            ParameterName: !Ref DatabaseUrlParamName
-      Events:
-        CreateProductApi:
-          Type: Api
-          Properties:
-            Path: /products
-            Method: post
-
-  CreateProductLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub "/aws/lambda/${CreateProductFunction}"
-      RetentionInDays: !Ref LogRetentionDays
-
-  ListProductsFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: product.list_products
-      Policies:
-        - SSMParameterWithSlashPrefixReadPolicy:
-            ParameterName: !Ref DatabaseUrlParamName
-      Events:
-        ListProductsApi:
-          Type: Api
-          Properties:
-            Path: /products
-            Method: get
-
-  ListProductsLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub "/aws/lambda/${ListProductsFunction}"
-      RetentionInDays: !Ref LogRetentionDays
-
-  GetProductFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: product.get_product
-      Policies:
-        - SSMParameterWithSlashPrefixReadPolicy:
-            ParameterName: !Ref DatabaseUrlParamName
-      Events:
-        GetProductApi:
-          Type: Api
-          Properties:
-            Path: /products/{id}
-            Method: get
-
-  GetProductLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub "/aws/lambda/${GetProductFunction}"
-      RetentionInDays: !Ref LogRetentionDays
-
-  UpdateProductFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: product.update_product
-      Policies:
-        - SSMParameterWithSlashPrefixReadPolicy:
-            ParameterName: !Ref DatabaseUrlParamName
-      Events:
-        UpdateProductApi:
-          Type: Api
-          Properties:
-            Path: /products/{id}
-            Method: patch
-
-  UpdateProductLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub "/aws/lambda/${UpdateProductFunction}"
-      RetentionInDays: !Ref LogRetentionDays
-
-  DeleteProductFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: product.delete_product
-      Policies:
-        - SSMParameterWithSlashPrefixReadPolicy:
-            ParameterName: !Ref DatabaseUrlParamName
-      Events:
-        DeleteProductApi:
-          Type: Api
-          Properties:
-            Path: /products/{id}
-            Method: delete
-
-  DeleteProductLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub "/aws/lambda/${DeleteProductFunction}"
+      LogGroupName: !Sub "/aws/lambda/${ApiFunction}"
       RetentionInDays: !Ref LogRetentionDays
 
 Outputs:
   ApiUrl:
-    Description: API Gateway endpoint URL for the Prod stage
+    Description: API Gateway HTTP API endpoint URL
     Value:
-      Fn::Sub: "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod"
+      Fn::Sub: "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
   DatabaseUrlParam:
     Description: SSM Parameter Store name containing the Neon DATABASE_URL
     Value:

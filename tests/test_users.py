@@ -1,12 +1,16 @@
-import json
 import uuid
 from datetime import UTC, datetime
 from types import TracebackType
 from typing import Any, Self
 
-import common
+import db
+import main
 import pytest
-import user
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+from schemas import UserCreate, UserUpdate
+
+client = TestClient(main.app)
 
 
 class FakeCursor:
@@ -86,12 +90,8 @@ class FakeConnection:
         return FakeCursor(self._store)
 
 
-def parse_body(response: dict[str, Any]) -> dict[str, Any]:
-    return json.loads(response["body"])
-
-
 def test_validate_user_create() -> None:
-    data, errors = user.validate_user(
+    payload = UserCreate.model_validate(
         {
             "name": "  Ada Lovelace ",
             "email": " ADA@EXAMPLE.COM ",
@@ -99,8 +99,7 @@ def test_validate_user_create() -> None:
             "location": " London ",
         }
     )
-    assert errors == []
-    assert data == {
+    assert payload.model_dump() == {
         "name": "Ada Lovelace",
         "email": "ada@example.com",
         "age": 36,
@@ -109,64 +108,85 @@ def test_validate_user_create() -> None:
 
 
 def test_validate_user_rejects_invalid_fields() -> None:
-    data, errors = user.validate_user({"name": " ", "email": "bad", "age": True})
-    assert data is None
-    assert len(errors) == 3
+    with pytest.raises(ValidationError) as exc_info:
+        UserCreate.model_validate({"name": " ", "email": "bad", "age": True})
+    assert len(exc_info.value.errors()) == 3
 
 
 def test_validate_user_partial() -> None:
-    data, errors = user.validate_user({})
-    assert data is None
-    assert len(errors) == 2
+    with pytest.raises(ValidationError):
+        UserCreate.model_validate({})
 
-    data, errors = user.validate_user({}, partial=True)
-    assert data is None
-    assert errors == ["At least one updatable field is required"]
+    with pytest.raises(
+        ValidationError, match="At least one updatable field is required"
+    ):
+        UserUpdate.model_validate({})
 
-    data, errors = user.validate_user({"age": None}, partial=True)
-    assert data is None
-    assert errors == ["age must be a non-negative integer"]
+    with pytest.raises(ValidationError, match="age cannot be null"):
+        UserUpdate.model_validate({"age": None})
 
-    data, errors = user.validate_user({"location": " Paris "}, partial=True)
-    assert errors == []
-    assert data == {"location": "Paris"}
+    payload = UserUpdate.model_validate({"location": " Paris "})
+    assert payload.model_dump(exclude_unset=True) == {"location": "Paris"}
+
+
+def test_user_validation_error_responses() -> None:
+    bad_json = client.post(
+        "/users",
+        content="{bad",
+        headers={"Content-Type": "application/json"},
+    )
+    assert bad_json.status_code == 422
+    assert "errors" in bad_json.json()
+
+    bad_uuid = client.get("/users/not-a-uuid")
+    assert bad_uuid.status_code == 422
+    assert "errors" in bad_uuid.json()
+
+    empty_patch = client.patch(
+        "/users/11111111-1111-4111-8111-111111111101",
+        json={},
+    )
+    assert empty_patch.status_code == 422
+    assert empty_patch.json() == {
+        "errors": ["At least one updatable field is required"]
+    }
+
+    null_patch = client.patch(
+        "/users/11111111-1111-4111-8111-111111111101",
+        json={"age": None},
+    )
+    assert null_patch.status_code == 422
+    assert null_patch.json() == {"errors": ["age cannot be null"]}
 
 
 def test_user_crud_lifecycle(monkeypatch: pytest.MonkeyPatch) -> None:
     store: dict[uuid.UUID, dict[str, Any]] = {}
-    monkeypatch.setattr(common, "get_connection", lambda: FakeConnection(store))
+    monkeypatch.setattr(db, "get_connection", lambda: FakeConnection(store))
 
-    created = user.create_user(
-        {"body": json.dumps({"name": "Ada", "email": "ada@example.com"})},
-        None,
-    )
-    assert created["statusCode"] == 201
-    user_id = parse_body(created)["id"]
+    created = client.post("/users", json={"name": "Ada", "email": "ada@example.com"})
+    assert created.status_code == 201
+    user_id = created.json()["id"]
 
-    listed = user.list_users({}, None)
-    assert listed["statusCode"] == 200
-    assert parse_body(listed)["count"] == 1
+    listed = client.get("/users")
+    assert listed.status_code == 200
+    listed_body = listed.json()
+    assert listed_body["count"] == 1
+    assert "next_token" not in listed_body
 
-    fetched = user.get_user({"pathParameters": {"id": user_id}}, None)
-    assert fetched["statusCode"] == 200
-    assert parse_body(fetched)["email"] == "ada@example.com"
+    fetched = client.get(f"/users/{user_id}")
+    assert fetched.status_code == 200
+    assert fetched.json()["email"] == "ada@example.com"
 
-    updated = user.update_user(
-        {
-            "pathParameters": {"id": user_id},
-            "body": json.dumps({"location": "London"}),
-        },
-        None,
-    )
-    assert updated["statusCode"] == 200
-    updated_body = parse_body(updated)
+    updated = client.patch(f"/users/{user_id}", json={"location": "London"})
+    assert updated.status_code == 200
+    updated_body = updated.json()
     assert updated_body["location"] == "London"
     assert updated_body["updated_at"] is not None
 
-    deleted = user.delete_user({"pathParameters": {"id": user_id}}, None)
-    assert deleted["statusCode"] == 200
-    assert parse_body(deleted)["deleted"]["id"] == user_id
+    deleted = client.delete(f"/users/{user_id}")
+    assert deleted.status_code == 200
+    assert deleted.json()["deleted"]["id"] == user_id
 
-    missing = user.get_user({"pathParameters": {"id": user_id}}, None)
-    assert missing["statusCode"] == 404
-    assert parse_body(missing) == {"errors": ["User not found"]}
+    missing = client.get(f"/users/{user_id}")
+    assert missing.status_code == 404
+    assert missing.json() == {"errors": ["User not found"]}

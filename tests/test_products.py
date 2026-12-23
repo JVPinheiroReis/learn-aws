@@ -1,13 +1,17 @@
-import json
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 from types import TracebackType
 from typing import Any, Self
 
-import common
-import product
+import db
+import main
 import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+from schemas import ProductCreate, ProductUpdate
+
+client = TestClient(main.app)
 
 
 class FakeCursor:
@@ -86,16 +90,11 @@ class FakeConnection:
         return FakeCursor(self._store)
 
 
-def parse_body(response: dict[str, Any]) -> dict[str, Any]:
-    return json.loads(response["body"])
-
-
 def test_validate_product_create() -> None:
-    data, errors = product.validate_product(
+    payload = ProductCreate.model_validate(
         {"name": " Keyboard ", "price": 99.95, "description": " Mechanical "}
     )
-    assert errors == []
-    assert data == {
+    assert payload.model_dump() == {
         "name": "Keyboard",
         "price": Decimal("99.95"),
         "description": "Mechanical",
@@ -104,62 +103,57 @@ def test_validate_product_create() -> None:
 
 @pytest.mark.parametrize("bad_price", [True, 0, -5, float("nan"), float("inf"), "10"])
 def test_validate_product_rejects_invalid_price(bad_price: Any) -> None:
-    data, errors = product.validate_product({"name": "Item", "price": bad_price})
-    assert data is None
-    assert errors == ["price is required and must be a positive number"]
+    with pytest.raises(
+        ValidationError, match="price is required and must be a positive number"
+    ):
+        ProductCreate.model_validate({"name": "Item", "price": bad_price})
 
 
 def test_validate_product_partial() -> None:
-    data, errors = product.validate_product({}, partial=True)
-    assert data is None
-    assert errors == ["At least one updatable field is required"]
+    with pytest.raises(
+        ValidationError, match="At least one updatable field is required"
+    ):
+        ProductUpdate.model_validate({})
 
-    data, errors = product.validate_product({"description": None}, partial=True)
-    assert data is None
-    assert errors == ["description must be a non-empty string"]
+    with pytest.raises(ValidationError, match="description cannot be null"):
+        ProductUpdate.model_validate({"description": None})
 
-    data, errors = product.validate_product({"price": 42}, partial=True)
-    assert errors == []
-    assert data == {"price": Decimal(42)}
+    payload = ProductUpdate.model_validate({"price": 42})
+    assert payload.model_dump(exclude_unset=True) == {"price": Decimal(42)}
 
 
 def test_product_crud_lifecycle(monkeypatch: pytest.MonkeyPatch) -> None:
     store: dict[uuid.UUID, dict[str, Any]] = {}
-    monkeypatch.setattr(common, "get_connection", lambda: FakeConnection(store))
+    monkeypatch.setattr(db, "get_connection", lambda: FakeConnection(store))
 
-    created = product.create_product(
-        {"body": json.dumps({"name": "Mouse", "price": 25.5})},
-        None,
-    )
-    assert created["statusCode"] == 201
-    created_body = parse_body(created)
+    created = client.post("/products", json={"name": "Mouse", "price": 25.5})
+    assert created.status_code == 201
+    created_body = created.json()
     product_id = created_body["id"]
     assert created_body["price"] == 25.5
+    assert isinstance(created_body["price"], float)
 
-    listed = product.list_products({}, None)
-    assert listed["statusCode"] == 200
-    assert parse_body(listed)["count"] == 1
+    listed = client.get("/products")
+    assert listed.status_code == 200
+    listed_body = listed.json()
+    assert listed_body["count"] == 1
+    assert "next_token" not in listed_body
 
-    fetched = product.get_product({"pathParameters": {"id": product_id}}, None)
-    assert fetched["statusCode"] == 200
-    assert parse_body(fetched)["name"] == "Mouse"
+    fetched = client.get(f"/products/{product_id}")
+    assert fetched.status_code == 200
+    assert fetched.json()["name"] == "Mouse"
 
-    updated = product.update_product(
-        {
-            "pathParameters": {"id": product_id},
-            "body": json.dumps({"price": 30}),
-        },
-        None,
-    )
-    assert updated["statusCode"] == 200
-    updated_body = parse_body(updated)
+    updated = client.patch(f"/products/{product_id}", json={"price": 30})
+    assert updated.status_code == 200
+    updated_body = updated.json()
     assert updated_body["price"] == 30
+    assert isinstance(updated_body["price"], int)
     assert updated_body["updated_at"] is not None
 
-    deleted = product.delete_product({"pathParameters": {"id": product_id}}, None)
-    assert deleted["statusCode"] == 200
-    assert parse_body(deleted)["deleted"]["id"] == product_id
+    deleted = client.delete(f"/products/{product_id}")
+    assert deleted.status_code == 200
+    assert deleted.json()["deleted"]["id"] == product_id
 
-    missing = product.get_product({"pathParameters": {"id": product_id}}, None)
-    assert missing["statusCode"] == 404
-    assert parse_body(missing) == {"errors": ["Product not found"]}
+    missing = client.get(f"/products/{product_id}")
+    assert missing.status_code == 404
+    assert missing.json() == {"errors": ["Product not found"]}

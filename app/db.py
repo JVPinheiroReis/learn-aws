@@ -4,21 +4,20 @@ import json
 import logging
 import os
 import uuid
-from collections.abc import Callable
 from datetime import datetime
-from decimal import Decimal
 from typing import Any
 
 import boto3
 import psycopg
 from botocore.exceptions import BotoCoreError, ClientError
+from errors import ApiError
 from psycopg import errors as pg_errors
 from psycopg import sql
 from psycopg.rows import dict_row
 
 DEFAULT_PAGE_SIZE = 25
 MAX_PAGE_SIZE = 100
-DEFAULT_DATABASE_URL_PARAM = "/learn-aws/database-url"
+DEFAULT_DATABASE_URL_PARAM = "/learn-aws/dev/database-url"
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -47,62 +46,6 @@ def get_connection() -> psycopg.Connection[dict[str, Any]]:
         row_factory=dict_row,
         prepare_threshold=None,
     )
-
-
-def json_default(value: Any) -> Any:
-    if isinstance(value, Decimal):
-        return int(value) if value % 1 == 0 else float(value)
-    if isinstance(value, uuid.UUID):
-        return str(value)
-    if isinstance(value, datetime):
-        return value.isoformat()
-    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
-
-
-def json_response(status_code: int, body: Any) -> dict[str, Any]:
-    return {
-        "statusCode": status_code,
-        "headers": {"Content-Type": "application/json"},
-        "body": json.dumps(body, default=json_default),
-    }
-
-
-def error_response(status_code: int, *messages: str) -> dict[str, Any]:
-    return json_response(status_code, {"errors": list(messages)})
-
-
-def parse_json_body(
-    event: dict[str, Any],
-) -> tuple[dict[str, Any] | None, str | None]:
-    raw_body = event.get("body")
-    if not raw_body:
-        return None, "Request body is required"
-
-    try:
-        parsed = json.loads(raw_body)
-    except TypeError, json.JSONDecodeError:
-        return None, "Invalid JSON body"
-
-    if not isinstance(parsed, dict):
-        return None, "Request body must be a JSON object"
-
-    return parsed, None
-
-
-def get_path_id(
-    event: dict[str, Any],
-    entity_label: str,
-) -> tuple[uuid.UUID | None, str | None]:
-    path_params = event.get("pathParameters")
-    if not isinstance(path_params, dict):
-        return None, f"{entity_label.capitalize()} id is required"
-    raw_id = path_params.get("id")
-    if not isinstance(raw_id, str) or not raw_id.strip():
-        return None, f"{entity_label.capitalize()} id is required"
-    try:
-        return uuid.UUID(raw_id.strip()), None
-    except ValueError:
-        return None, f"Invalid {entity_label} id"
 
 
 def encode_next_token(created_at: datetime, item_id: uuid.UUID, table_name: str) -> str:
@@ -141,45 +84,6 @@ def decode_next_token(
         return None
 
 
-def parse_list_params(
-    event: dict[str, Any],
-    table_name: str,
-) -> tuple[int | None, tuple[datetime, uuid.UUID] | None, list[str]]:
-    params = event.get("queryStringParameters")
-    if not isinstance(params, dict):
-        return DEFAULT_PAGE_SIZE, None, []
-
-    errors: list[str] = []
-    limit = DEFAULT_PAGE_SIZE
-
-    raw_limit = params.get("limit")
-    if raw_limit is not None:
-        try:
-            parsed_limit = int(raw_limit)
-        except TypeError, ValueError:
-            errors.append(f"limit must be an integer between 1 and {MAX_PAGE_SIZE}")
-        else:
-            if 1 <= parsed_limit <= MAX_PAGE_SIZE:
-                limit = parsed_limit
-            else:
-                errors.append(f"limit must be an integer between 1 and {MAX_PAGE_SIZE}")
-
-    cursor: tuple[datetime, uuid.UUID] | None = None
-    raw_token = params.get("next_token")
-    if raw_token is not None:
-        if not isinstance(raw_token, str) or not raw_token:
-            errors.append("Invalid next_token")
-        else:
-            cursor = decode_next_token(raw_token, table_name)
-            if cursor is None:
-                errors.append("Invalid next_token")
-
-    if errors:
-        return None, None, errors
-
-    return limit, cursor, []
-
-
 def _format_columns(columns: tuple[str, ...]) -> sql.Composed:
     return sql.SQL(", ").join(sql.Identifier(col) for col in columns)
 
@@ -209,27 +113,36 @@ def insert_item(
         with get_connection() as conn, conn.cursor() as cur:
             cur.execute(query, values)
             row = cur.fetchone()
-    except pg_errors.UniqueViolation:
-        return error_response(
+    except pg_errors.UniqueViolation as exc:
+        raise ApiError(
             409,
-            unique_error or f"{entity_label.capitalize()} already exists",
-        )
-    except psycopg.Error, ClientError, BotoCoreError:
+            [unique_error or f"{entity_label.capitalize()} already exists"],
+        ) from exc
+    except (psycopg.Error, ClientError, BotoCoreError) as exc:
         logger.exception("Failed to save %s", entity_label)
-        return error_response(500, f"Failed to save {entity_label}")
+        raise ApiError(500, [f"Failed to save {entity_label}"]) from exc
 
-    return json_response(201, row)
+    if row is None:
+        raise ApiError(500, [f"Failed to save {entity_label}"])
+
+    return row
 
 
 def list_items(
-    event: dict[str, Any],
     table_name: str,
     columns: tuple[str, ...],
     entity_label: str,
+    *,
+    limit: int = DEFAULT_PAGE_SIZE,
+    next_token: str | None = None,
 ) -> dict[str, Any]:
-    limit, cursor, errors = parse_list_params(event, table_name)
-    if limit is None:
-        return error_response(400, *errors)
+    cursor: tuple[datetime, uuid.UUID] | None = None
+    if next_token is not None:
+        if not next_token:
+            raise ApiError(400, ["Invalid next_token"])
+        cursor = decode_next_token(next_token, table_name)
+        if cursor is None:
+            raise ApiError(400, ["Invalid next_token"])
 
     if cursor is None:
         query = sql.SQL(
@@ -255,9 +168,9 @@ def list_items(
         with get_connection() as conn, conn.cursor() as cur:
             cur.execute(query, params)
             rows = cur.fetchall()
-    except psycopg.Error, ClientError, BotoCoreError:
+    except (psycopg.Error, ClientError, BotoCoreError) as exc:
         logger.exception("Failed to list %ss", entity_label)
-        return error_response(500, f"Failed to list {entity_label}s")
+        raise ApiError(500, [f"Failed to list {entity_label}s"]) from exc
 
     has_more = len(rows) > limit
     items = rows[:limit]
@@ -271,19 +184,15 @@ def list_items(
             table_name,
         )
 
-    return json_response(200, body)
+    return body
 
 
 def get_item_by_id(
-    event: dict[str, Any],
     table_name: str,
     columns: tuple[str, ...],
     entity_label: str,
+    item_id: uuid.UUID,
 ) -> dict[str, Any]:
-    item_id, id_error = get_path_id(event, entity_label)
-    if item_id is None:
-        return error_response(400, id_error or f"Invalid {entity_label} id")
-
     query = sql.SQL("SELECT {cols} FROM {table} WHERE id = %s").format(
         cols=_format_columns(columns),
         table=sql.Identifier(table_name),
@@ -293,37 +202,25 @@ def get_item_by_id(
         with get_connection() as conn, conn.cursor() as cur:
             cur.execute(query, (item_id,))
             item = cur.fetchone()
-    except psycopg.Error, ClientError, BotoCoreError:
+    except (psycopg.Error, ClientError, BotoCoreError) as exc:
         logger.exception("Failed to get %s", entity_label)
-        return error_response(500, f"Failed to get {entity_label}")
+        raise ApiError(500, [f"Failed to get {entity_label}"]) from exc
 
     if item is None:
-        return error_response(404, f"{entity_label.capitalize()} not found")
+        raise ApiError(404, [f"{entity_label.capitalize()} not found"])
 
-    return json_response(200, item)
+    return item
 
 
 def update_item_by_id(
-    event: dict[str, Any],
     table_name: str,
     columns: tuple[str, ...],
     entity_label: str,
-    validator: Callable[[dict[str, Any]], tuple[dict[str, Any] | None, list[str]]],
+    item_id: uuid.UUID,
+    updates: dict[str, Any],
     *,
     unique_error: str | None = None,
 ) -> dict[str, Any]:
-    item_id, id_error = get_path_id(event, entity_label)
-    if item_id is None:
-        return error_response(400, id_error or f"Invalid {entity_label} id")
-
-    parsed, error = parse_json_body(event)
-    if parsed is None:
-        return error_response(400, error or "Invalid request body")
-
-    updates, errors = validator(parsed)
-    if updates is None:
-        return error_response(400, *errors)
-
     assignments: list[sql.Composable] = [
         sql.SQL("{} = %s").format(sql.Identifier(field)) for field in updates
     ]
@@ -341,31 +238,27 @@ def update_item_by_id(
         with get_connection() as conn, conn.cursor() as cur:
             cur.execute(query, values)
             item = cur.fetchone()
-    except pg_errors.UniqueViolation:
-        return error_response(
+    except pg_errors.UniqueViolation as exc:
+        raise ApiError(
             409,
-            unique_error or f"{entity_label.capitalize()} already exists",
-        )
-    except psycopg.Error, ClientError, BotoCoreError:
+            [unique_error or f"{entity_label.capitalize()} already exists"],
+        ) from exc
+    except (psycopg.Error, ClientError, BotoCoreError) as exc:
         logger.exception("Failed to update %s", entity_label)
-        return error_response(500, f"Failed to update {entity_label}")
+        raise ApiError(500, [f"Failed to update {entity_label}"]) from exc
 
     if item is None:
-        return error_response(404, f"{entity_label.capitalize()} not found")
+        raise ApiError(404, [f"{entity_label.capitalize()} not found"])
 
-    return json_response(200, item)
+    return item
 
 
 def delete_item_by_id(
-    event: dict[str, Any],
     table_name: str,
     columns: tuple[str, ...],
     entity_label: str,
+    item_id: uuid.UUID,
 ) -> dict[str, Any]:
-    item_id, id_error = get_path_id(event, entity_label)
-    if item_id is None:
-        return error_response(400, id_error or f"Invalid {entity_label} id")
-
     query = sql.SQL("DELETE FROM {table} WHERE id = %s RETURNING {return_cols}").format(
         table=sql.Identifier(table_name),
         return_cols=_format_columns(columns),
@@ -375,11 +268,11 @@ def delete_item_by_id(
         with get_connection() as conn, conn.cursor() as cur:
             cur.execute(query, (item_id,))
             deleted = cur.fetchone()
-    except psycopg.Error, ClientError, BotoCoreError:
+    except (psycopg.Error, ClientError, BotoCoreError) as exc:
         logger.exception("Failed to delete %s", entity_label)
-        return error_response(500, f"Failed to delete {entity_label}")
+        raise ApiError(500, [f"Failed to delete {entity_label}"]) from exc
 
     if deleted is None:
-        return error_response(404, f"{entity_label.capitalize()} not found")
+        raise ApiError(404, [f"{entity_label.capitalize()} not found"])
 
-    return json_response(200, {"deleted": deleted})
+    return {"deleted": deleted}
