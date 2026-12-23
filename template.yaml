@@ -54,11 +54,17 @@ Resources:
           Properties:
             Path: /
             Method: ANY
+            RouteSettings:
+              ThrottlingBurstLimit: 10
+              ThrottlingRateLimit: 5
         ApiProxy:
           Type: HttpApi
           Properties:
             Path: /{proxy+}
             Method: ANY
+            RouteSettings:
+              ThrottlingBurstLimit: 10
+              ThrottlingRateLimit: 5
 
   ApiFunctionLogGroup:
     Type: AWS::Logs::LogGroup
