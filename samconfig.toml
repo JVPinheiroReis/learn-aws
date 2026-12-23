@@ -1,9 +1,9 @@
 version = 0.1
 
 [default.deploy.parameters]
-stack_name = "AWS-PROD-POC"
+stack_name = "learn-aws-dev"
 resolve_s3 = true
-s3_prefix = "AWS-PROD-POC"
+s3_prefix = "learn-aws-dev"
 region = "us-east-1"
 confirm_changeset = true
 capabilities = "CAPABILITY_IAM"

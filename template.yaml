@@ -10,6 +10,10 @@ Parameters:
     Type: String
     Default: /learn-aws/database-url
     Description: SSM Parameter Store SecureString name holding the pooled Neon DATABASE_URL
+  LogRetentionDays:
+    Type: Number
+    Default: 14
+    Description: CloudWatch Logs retention period in days
 
 Globals:
   Function:
@@ -30,12 +34,8 @@ Resources:
     Properties:
       Handler: user.create_user
       Policies:
-        - Statement:
-            - Effect: Allow
-              Action:
-                - ssm:GetParameter
-              Resource:
-                Fn::Sub: "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DatabaseUrlParamName}"
+        - SSMParameterWithSlashPrefixReadPolicy:
+            ParameterName: !Ref DatabaseUrlParamName
       Events:
         CreateUserApi:
           Type: Api
@@ -43,17 +43,19 @@ Resources:
             Path: /users
             Method: post
 
+  CreateUserLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${CreateUserFunction}"
+      RetentionInDays: !Ref LogRetentionDays
+
   ListUsersFunction:
     Type: AWS::Serverless::Function
     Properties:
       Handler: user.list_users
       Policies:
-        - Statement:
-            - Effect: Allow
-              Action:
-                - ssm:GetParameter
-              Resource:
-                Fn::Sub: "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DatabaseUrlParamName}"
+        - SSMParameterWithSlashPrefixReadPolicy:
+            ParameterName: !Ref DatabaseUrlParamName
       Events:
         ListUsersApi:
           Type: Api
@@ -61,17 +63,19 @@ Resources:
             Path: /users
             Method: get
 
+  ListUsersLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${ListUsersFunction}"
+      RetentionInDays: !Ref LogRetentionDays
+
   GetUserFunction:
     Type: AWS::Serverless::Function
     Properties:
       Handler: user.get_user
       Policies:
-        - Statement:
-            - Effect: Allow
-              Action:
-                - ssm:GetParameter
-              Resource:
-                Fn::Sub: "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DatabaseUrlParamName}"
+        - SSMParameterWithSlashPrefixReadPolicy:
+            ParameterName: !Ref DatabaseUrlParamName
       Events:
         GetUserApi:
           Type: Api
@@ -79,17 +83,19 @@ Resources:
             Path: /users/{id}
             Method: get
 
+  GetUserLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${GetUserFunction}"
+      RetentionInDays: !Ref LogRetentionDays
+
   UpdateUserFunction:
     Type: AWS::Serverless::Function
     Properties:
       Handler: user.update_user
       Policies:
-        - Statement:
-            - Effect: Allow
-              Action:
-                - ssm:GetParameter
-              Resource:
-                Fn::Sub: "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DatabaseUrlParamName}"
+        - SSMParameterWithSlashPrefixReadPolicy:
+            ParameterName: !Ref DatabaseUrlParamName
       Events:
         UpdateUserApi:
           Type: Api
@@ -97,17 +103,19 @@ Resources:
             Path: /users/{id}
             Method: patch
 
+  UpdateUserLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${UpdateUserFunction}"
+      RetentionInDays: !Ref LogRetentionDays
+
   DeleteUserFunction:
     Type: AWS::Serverless::Function
     Properties:
       Handler: user.delete_user
       Policies:
-        - Statement:
-            - Effect: Allow
-              Action:
-                - ssm:GetParameter
-              Resource:
-                Fn::Sub: "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DatabaseUrlParamName}"
+        - SSMParameterWithSlashPrefixReadPolicy:
+            ParameterName: !Ref DatabaseUrlParamName
       Events:
         DeleteUserApi:
           Type: Api
@@ -115,17 +123,19 @@ Resources:
             Path: /users/{id}
             Method: delete
 
+  DeleteUserLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${DeleteUserFunction}"
+      RetentionInDays: !Ref LogRetentionDays
+
   CreateProductFunction:
     Type: AWS::Serverless::Function
     Properties:
       Handler: product.create_product
       Policies:
-        - Statement:
-            - Effect: Allow
-              Action:
-                - ssm:GetParameter
-              Resource:
-                Fn::Sub: "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DatabaseUrlParamName}"
+        - SSMParameterWithSlashPrefixReadPolicy:
+            ParameterName: !Ref DatabaseUrlParamName
       Events:
         CreateProductApi:
           Type: Api
@@ -133,17 +143,19 @@ Resources:
             Path: /products
             Method: post
 
+  CreateProductLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${CreateProductFunction}"
+      RetentionInDays: !Ref LogRetentionDays
+
   ListProductsFunction:
     Type: AWS::Serverless::Function
     Properties:
       Handler: product.list_products
       Policies:
-        - Statement:
-            - Effect: Allow
-              Action:
-                - ssm:GetParameter
-              Resource:
-                Fn::Sub: "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DatabaseUrlParamName}"
+        - SSMParameterWithSlashPrefixReadPolicy:
+            ParameterName: !Ref DatabaseUrlParamName
       Events:
         ListProductsApi:
           Type: Api
@@ -151,17 +163,19 @@ Resources:
             Path: /products
             Method: get
 
+  ListProductsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${ListProductsFunction}"
+      RetentionInDays: !Ref LogRetentionDays
+
   GetProductFunction:
     Type: AWS::Serverless::Function
     Properties:
       Handler: product.get_product
       Policies:
-        - Statement:
-            - Effect: Allow
-              Action:
-                - ssm:GetParameter
-              Resource:
-                Fn::Sub: "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DatabaseUrlParamName}"
+        - SSMParameterWithSlashPrefixReadPolicy:
+            ParameterName: !Ref DatabaseUrlParamName
       Events:
         GetProductApi:
           Type: Api
@@ -169,17 +183,19 @@ Resources:
             Path: /products/{id}
             Method: get
 
+  GetProductLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${GetProductFunction}"
+      RetentionInDays: !Ref LogRetentionDays
+
   UpdateProductFunction:
     Type: AWS::Serverless::Function
     Properties:
       Handler: product.update_product
       Policies:
-        - Statement:
-            - Effect: Allow
-              Action:
-                - ssm:GetParameter
-              Resource:
-                Fn::Sub: "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DatabaseUrlParamName}"
+        - SSMParameterWithSlashPrefixReadPolicy:
+            ParameterName: !Ref DatabaseUrlParamName
       Events:
         UpdateProductApi:
           Type: Api
@@ -187,23 +203,31 @@ Resources:
             Path: /products/{id}
             Method: patch
 
+  UpdateProductLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${UpdateProductFunction}"
+      RetentionInDays: !Ref LogRetentionDays
+
   DeleteProductFunction:
     Type: AWS::Serverless::Function
     Properties:
       Handler: product.delete_product
       Policies:
-        - Statement:
-            - Effect: Allow
-              Action:
-                - ssm:GetParameter
-              Resource:
-                Fn::Sub: "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${DatabaseUrlParamName}"
+        - SSMParameterWithSlashPrefixReadPolicy:
+            ParameterName: !Ref DatabaseUrlParamName
       Events:
         DeleteProductApi:
           Type: Api
           Properties:
             Path: /products/{id}
             Method: delete
+
+  DeleteProductLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${DeleteProductFunction}"
+      RetentionInDays: !Ref LogRetentionDays
 
 Outputs:
   ApiUrl:

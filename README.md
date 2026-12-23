@@ -48,7 +48,7 @@ sam validate --template template.yaml --lint
 
 ```sh
 sam build
-sam deploy --profile learning
+sam deploy
 ```
 
 After deployment, the stack outputs include `ApiUrl` and `DatabaseUrlParam`.
