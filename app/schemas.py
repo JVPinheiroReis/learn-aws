@@ -16,13 +16,22 @@ from pydantic import (
 )
 
 EMAIL_REGEX = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
-NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+NonEmptyStr = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)
+]
+DescriptionStr = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
+]
 
 
 def _validate_email(value: Any) -> str:
-    if not isinstance(value, str) or not EMAIL_REGEX.match(value.strip()):
+    if (
+        not isinstance(value, str)
+        or len(cleaned := value.strip()) > 254
+        or not EMAIL_REGEX.match(cleaned)
+    ):
         raise ValueError("email must be a valid email address")
-    return value.strip().lower()
+    return cleaned.lower()
 
 
 def _validate_price(value: Any) -> Decimal:
@@ -92,7 +101,7 @@ class UserResponse(BaseModel):
 class ProductCreate(BaseModel):
     name: NonEmptyStr
     price: Decimal
-    description: NonEmptyStr | None = None
+    description: DescriptionStr | None = None
 
     @field_validator("price", mode="before")
     @classmethod
@@ -103,7 +112,7 @@ class ProductCreate(BaseModel):
 class ProductUpdate(BaseModel):
     name: NonEmptyStr | None = None
     price: Decimal | None = None
-    description: NonEmptyStr | None = None
+    description: DescriptionStr | None = None
 
     @field_validator("price", mode="before")
     @classmethod

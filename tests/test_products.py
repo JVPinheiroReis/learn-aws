@@ -109,6 +109,14 @@ def test_validate_product_rejects_invalid_price(bad_price: Any) -> None:
         ProductCreate.model_validate({"name": "Item", "price": bad_price})
 
 
+def test_validate_product_rejects_oversized_fields() -> None:
+    with pytest.raises(ValidationError) as exc_info:
+        ProductCreate.model_validate(
+            {"name": "a" * 256, "price": 10, "description": "b" * 2001}
+        )
+    assert len(exc_info.value.errors()) == 2
+
+
 def test_validate_product_partial() -> None:
     with pytest.raises(
         ValidationError, match="At least one updatable field is required"

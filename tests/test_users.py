@@ -112,6 +112,16 @@ def test_validate_user_rejects_invalid_fields() -> None:
         UserCreate.model_validate({"name": " ", "email": "bad", "age": True})
     assert len(exc_info.value.errors()) == 3
 
+    with pytest.raises(ValidationError) as exc_info:
+        UserCreate.model_validate(
+            {
+                "name": "a" * 256,
+                "email": f"{'a' * 245}@example.com",
+                "location": "b" * 256,
+            }
+        )
+    assert len(exc_info.value.errors()) == 3
+
 
 def test_validate_user_partial() -> None:
     with pytest.raises(ValidationError):
