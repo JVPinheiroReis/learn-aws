@@ -1,5 +1,8 @@
 version = 0.1
 
+[default.global.parameters]
+region = "us-east-1"
+
 [default.deploy.parameters]
 stack_name = "learn-aws-dev"
 resolve_s3 = true
@@ -9,6 +12,35 @@ confirm_changeset = true
 capabilities = "CAPABILITY_IAM"
 disable_rollback = false
 image_repositories = []
+parameter_overrides = "DatabaseUrlParamName=\"/learn-aws/dev/database-url\" LogRetentionDays=\"7\""
+tags = "Environment=\"dev\""
 
-[default.global.parameters]
+[dev.global.parameters]
 region = "us-east-1"
+
+[dev.deploy.parameters]
+stack_name = "learn-aws-dev"
+resolve_s3 = true
+s3_prefix = "learn-aws-dev"
+region = "us-east-1"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+disable_rollback = false
+image_repositories = []
+parameter_overrides = "DatabaseUrlParamName=\"/learn-aws/dev/database-url\" LogRetentionDays=\"7\""
+tags = "Environment=\"dev\""
+
+[prod.global.parameters]
+region = "us-east-1"
+
+[prod.deploy.parameters]
+stack_name = "learn-aws-prod"
+resolve_s3 = true
+s3_prefix = "learn-aws-prod"
+region = "us-east-1"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+disable_rollback = false
+image_repositories = []
+parameter_overrides = "DatabaseUrlParamName=\"/learn-aws/prod/database-url\" LogRetentionDays=\"30\""
+tags = "Environment=\"prod\""

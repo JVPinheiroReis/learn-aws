@@ -4,3 +4,5 @@ __pycache__
 .neon
 node_modules/
 .env.local
+.ruff_cache
+.pytest_cache

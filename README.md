@@ -23,7 +23,7 @@ uv export --no-hashes --no-dev -o handlers/requirements.txt
 
 ## Database (Neon Postgres)
 
-- `sql/001_schema.sql` defines `users` and `products` (applied to both `production` and `dev`).
+- `sql/001_schema.sql` defines `users` and `products` (applied to both `prod` and `dev`).
 - `sql/002_seed.sql` inserts sample data for practice on `dev`.
 - Practice SQL interactively on `dev`:
 
@@ -31,7 +31,7 @@ uv export --no-hashes --no-dev -o handlers/requirements.txt
 neon psql dev
 ```
 
-- Deployed Lambdas read the pooled `DATABASE_URL` of `production` from AWS SSM Parameter Store (`SecureString`, tier `Standard`, free) at `/learn-aws/database-url`.
+- Deployed Lambdas read the pooled `DATABASE_URL` from AWS SSM Parameter Store (`SecureString`, tier `Standard`, free) at `/learn-aws/dev/database-url` (Neon `dev`) or `/learn-aws/prod/database-url` (Neon `prod`).
 - For local runs, set `DATABASE_URL` in the environment to override SSM.
 
 ## Checks & Tests
@@ -49,7 +49,10 @@ sam validate --template template.yaml --lint
 ```sh
 sam build
 sam deploy
+sam deploy --config-env prod
 ```
+
+`sam deploy` (and `--config-env dev`) deploys stack `learn-aws-dev` with `Environment=dev`, 7-day log retention, and `/learn-aws/dev/database-url`. `--config-env prod` deploys stack `learn-aws-prod` with `Environment=prod`, 30-day log retention, and `/learn-aws/prod/database-url`.
 
 After deployment, the stack outputs include `ApiUrl` and `DatabaseUrlParam`.
 
