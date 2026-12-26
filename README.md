@@ -70,7 +70,7 @@ sam deploy
 sam deploy --config-env prod
 ```
 
-- `sam deploy` (or `--config-env dev`) targets stack `learn-aws-dev` (`Environment=dev`, 7-day log retention, `/learn-aws/dev/database-url`).
+- `sam deploy` targets stack `learn-aws-dev` (`Environment=dev`, 7-day log retention, `/learn-aws/dev/database-url`).
 - `--config-env prod` targets stack `learn-aws-prod` (`Environment=prod`, 30-day log retention, `/learn-aws/prod/database-url`).
 - Stack outputs: `ApiUrl` and `DatabaseUrlParam`.
 
