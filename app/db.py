@@ -17,7 +17,6 @@ from psycopg.rows import dict_row
 
 DEFAULT_PAGE_SIZE = 25
 MAX_PAGE_SIZE = 100
-DEFAULT_DATABASE_URL_PARAM = "/learn-aws/dev/database-url"
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -31,7 +30,7 @@ def get_database_url() -> str:
     if direct_url:
         return direct_url
     if _database_url is None:
-        param_name = os.environ.get("DATABASE_URL_PARAM", DEFAULT_DATABASE_URL_PARAM)
+        param_name = os.environ["DATABASE_URL_PARAM"]
         response = boto3.client("ssm").get_parameter(
             Name=param_name,
             WithDecryption=True,

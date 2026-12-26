@@ -61,6 +61,16 @@ class FakeConnection:
         return FakeCursor(self._handler)
 
 
+def test_get_database_url_requires_param_when_unset(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(db, "_database_url", None)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL_PARAM", raising=False)
+    with pytest.raises(KeyError, match="DATABASE_URL_PARAM"):
+        db.get_database_url()
+
+
 def test_encode_and_decode_next_token() -> None:
     now = datetime(2026, 12, 22, 20, 0, tzinfo=UTC)
     item_id = uuid.UUID("11111111-1111-4111-8111-111111111101")
